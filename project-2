@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""
+Voice Assistant GUI - Python Desktop Application
+Converted from React version into Python with Tkinter.
+
+Features:
+- GUI with microphone toggle
+- Voice recognition (SpeechRecognition)
+- Text-to-speech (pyttsx3)
+- Weather lookup (OpenWeatherMap API)
+- Time display
+- Open websites
+- Command history
+"""
+
+import tkinter as tk
+from tkinter import ttk, messagebox
+import speech_recognition as sr
+import pyttsx3
+import requests
+import webbrowser
+import time
+import threading
+
+# ---------------------------
+# CONFIG
+# ---------------------------
+OPENWEATHER_API_KEY = "your_api_key_here"  # Replace with your OpenWeatherMap API key
+
+# ---------------------------
+# SPEECH ENGINE
+# ---------------------------
+engine = pyttsx3.init()
+engine.setProperty("rate", 160)
+
+def speak(text):
+    engine.say(text)
+    engine.runAndWait()
+
+# ---------------------------
+# VOICE RECOGNITION
+# ---------------------------
+recognizer = sr.Recognizer()
+mic = sr.Microphone()
+
+def listen():
+    with mic as source:
+        recognizer.adjust_for_ambient_noise(source)
+        audio = recognizer.listen(source)
+    try:
+        return recognizer.recognize_google(audio)
+    except sr.UnknownValueError:
+        return "I couldn't understand that."
+    except sr.RequestError:
+        return "Speech service unavailable."
+
+# ---------------------------
+# CORE COMMANDS
+# ---------------------------
+def get_time():
+    return time.strftime("%I:%M %p")
+
+def get_weather(city="London"):
+    url = f"http://api.openweathermap.org/data/2.5/weather?q={city}&appid={OPENWEATHER_API_KEY}&units=metric"
+    try:
+        res = requests.get(url).json()
+        if res["cod"] == 200:
+            return f"{res['name']}: {res['main']['temp']}°C, {res['weather'][0]['description']}"
+        else:
+            return "City not found."
+    except:
+        return "Weather service unavailable."
+
+def open_website(site):
+    websites = {
+        "google": "https://google.com",
+        "youtube": "https://youtube.com",
+        "github": "https://github.com",
+        "gmail": "https://mail.google.com",
+    }
+    if site in websites:
+        webbrowser.open(websites[site])
+        return f"Opening {site}..."
+    else:
+        return "Website not available."
+
+# ---------------------------
+# GUI CLASS
+# ---------------------------
+class VoiceAssistantGUI:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Voice Assistant")
+        self.root.geometry("600x400")
+        self.root.configure(bg="#f0f4f8")
+
+        self.is_listening = False
+
+        # Title
+        title = tk.Label(root, text="🎤 Voice Assistant", font=("Arial", 18, "bold"), bg="#f0f4f8")
+        title.pack(pady=10)
+
+        # Time + Weather
+        self.time_label = tk.Label(root, text=f"🕒 {get_time()}", font=("Arial", 14), bg="#f0f4f8")
+        self.time_label.pack()
+
+        self.weather_label = tk.Label(root, text="☁️ " + get_weather("London"), font=("Arial", 14), bg="#f0f4f8")
+        self.weather_label.pack()
+
+        # Mic button
+        self.mic_btn = tk.Button(root, text="🎙️ Start Listening", command=self.toggle_listening,
+                                 font=("Arial", 14), bg="#4CAF50", fg="white", relief="flat", padx=20, pady=10)
+        self.mic_btn.pack(pady=20)
+
+        # Command history
+        self.history_box = tk.Listbox(root, font=("Arial", 12), height=8)
+        self.history_box.pack(fill="both", expand=True, padx=20, pady=10)
+
+        # Update time every second
+        self.update_time()
+
+    def update_time(self):
+        self.time_label.config(text=f"🕒 {get_time()}")
+        self.root.after(1000, self.update_time)
+
+    def toggle_listening(self):
+        if not self.is_listening:
+            self.is_listening = True
+            self.mic_btn.config(text="🛑 Stop Listening", bg="#E53935")
+            threading.Thread(target=self.voice_loop, daemon=True).start()
+        else:
+            self.is_listening = False
+            self.mic_btn.config(text="🎙️ Start Listening", bg="#4CAF50")
+
+    def voice_loop(self):
+        while self.is_listening:
+            command = listen()
+            self.history_box.insert(tk.END, "👤 " + command)
+
+            response = self.process_command(command.lower())
+            self.history_box.insert(tk.END, "🤖 " + response)
+            speak(response)
+
+    def process_command(self, cmd):
+        if "time" in cmd:
+            return f"The time is {get_time()}."
+        elif "weather" in cmd:
+            return get_weather("London")
+        elif "google" in cmd:
+            return open_website("google")
+        elif "youtube" in cmd:
+            return open_website("youtube")
+        elif "github" in cmd:
+            return open_website("github")
+        elif "stop" in cmd or "exit" in cmd:
+            self.toggle_listening()
+            return "Stopping listening."
+        else:
+            return "Sorry, I didn't understand that."
+
+# ---------------------------
+# MAIN
+# ---------------------------
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = VoiceAssistantGUI(root)
+    root.mainloop()
